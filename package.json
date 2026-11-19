@@ -1,7 +1,7 @@
 {
-  "name": "lookman-ai-cctv",
-  "version": "2.5.0",
-  "description": "Lookman AI - Intelligent CCTV Surveillance & Video Analytics SOC Platform",
+  "name": "lookman-ai",
+  "version": "2.6.0",
+  "description": "Lookman AI - Dedicated Mobile-Responsive Conversational AI Platform (MVC) for CCTV & Physical Security",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -22,7 +22,6 @@
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",
-    "express": "^5.3.0",
-    "ws": "^8.22.1"
+    "express": "^5.3.0"
   }
 }

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <title>Lookman AI - Dedicated Conversational Intelligence</title>
+  <link rel="stylesheet" href="/css/chat.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
+</head>
+<body>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="closeSidebar()" aria-hidden="true"></div>
+
+  <!-- Left Sidebar (Desktop persistent / Mobile slide-out drawer) -->
+  <aside class="sidebar" id="sidebar" aria-label="Chat history and tools">
+    <div class="sidebar-header">
+      <div class="brand">
+        <div class="brand-icon">🛡️</div>
+        <span>Lookman AI</span>
+      </div>
+      <button class="sidebar-close-btn" id="sidebar-close-btn" onclick="closeSidebar()" aria-label="Close navigation menu">
+        ✕
+      </button>
+    </div>
+
+    <!-- New Chat Trigger -->
+    <button class="new-chat-btn" onclick="createNewSession(); closeSidebar();">
+      <span>+ New Chat</span>
+      <span class="shortcut-hint">Ctrl K</span>
+    </button>
+
+    <div class="sidebar-section-title">Recent Conversations</div>
+    <div class="chat-history" id="chat-history-list">
+      <!-- Populated dynamically by /js/chat.js -->
+    </div>
+
+    <!-- CCTV Engineering Tools -->
+    <div class="sidebar-tools">
+      <div class="sidebar-section-title tools-title">Specialized Tools</div>
+      <button class="tool-link" onclick="openStorageModal(); closeSidebar();">
+        <span>💾</span> Storage &amp; Bandwidth Sizer
+      </button>
+      <button class="tool-link" onclick="openDoriModal(); closeSidebar();">
+        <span>🎯</span> DORI Distance Estimator
+      </button>
+    </div>
+
+    <!-- Sidebar Footer -->
+    <div class="sidebar-footer">
+      <div class="user-avatar">L</div>
+      <div class="user-meta">
+        <div class="user-name">Lookman Security</div>
+        <div class="user-role">Enterprise Workspace</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Chat Workspace -->
+  <main class="main-workspace">
+
+    <!-- Top Navigation Bar -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <button class="mobile-menu-btn" id="mobile-menu-btn" onclick="toggleSidebar()" aria-label="Open navigation menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="model-selector-wrapper">
+          <select class="model-select" id="model-select" aria-label="Select Lookman AI model">
+            <option value="lookman-1.0-ultra">🛡️ Lookman AI 1.0 Ultra</option>
+            <option value="lookman-1.0-vision">👁️ Lookman AI 1.0 Vision</option>
+            <option value="lookman-1.0-code">💻 Lookman AI Code Engineer</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="top-bar-actions">
+        <span class="status-badge" id="status-badge" title="Lookman AI Core Online">
+          <span class="status-dot"></span>
+          <span class="status-text">AI CORE ONLINE</span>
+        </span>
+        <button class="action-icon-btn" onclick="createNewSession()" title="Start New Chat" aria-label="Start New Chat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Messages Container -->
+    <section class="messages-container" id="messages-container" aria-live="polite">
+      <!-- Populated dynamically by /js/chat.js -->
+    </section>
+
+    <!-- Bottom Input Dock -->
+    <footer class="bottom-dock">
+      <div class="input-box-wrapper">
+
+        <!-- Attached Image Preview Bar -->
+        <div class="attachment-preview" id="attachment-preview">
+          <img id="attachment-thumb" src="" alt="CCTV Snapshot Thumbnail">
+          <span>CCTV Snapshot Attached</span>
+          <button class="remove-attachment-btn" onclick="clearAttachment()" aria-label="Remove attachment">✕</button>
+        </div>
+
+        <div class="input-row">
+          <!-- File / CCTV Frame Attachment -->
+          <input type="file" id="image-upload-input" accept="image/*" style="display:none;" onchange="handleImageUpload(event)">
+          <button class="action-icon-btn attach-btn" onclick="document.getElementById('image-upload-input').click()" title="Attach CCTV Snapshot / Image" aria-label="Attach CCTV snapshot">
+            📷
+          </button>
+
+          <!-- Main Input Field -->
+          <textarea id="chat-input-field" rows="1" placeholder="Message Lookman AI or attach a CCTV snapshot..." aria-label="Message Lookman AI"></textarea>
+
+          <!-- Send Button -->
+          <div class="input-actions">
+            <button class="send-btn" id="send-btn" onclick="sendMessage()" title="Send Message" aria-label="Send message">
+              ➔
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="disclaimer-text">
+        Lookman AI — Dedicated conversational intelligence for CCTV engineering, video analytics, and physical security.
+      </div>
+    </footer>
+
+  </main>
+
+  <!-- Storage Calculator Modal -->
+  <div class="modal-overlay" id="storage-modal" role="dialog" aria-modal="true" aria-labelledby="storage-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="storage-modal-title">💾 CCTV Storage &amp; Bandwidth Sizer</div>
+        <button class="modal-close" onclick="closeModal('storage-modal')" aria-label="Close modal">✕</button>
+      </div>
+      <div class="calc-grid">
+        <div class="calc-form-group">
+          <label class="calc-label" for="calc-cams">Total Cameras</label>
+          <input type="number" id="calc-cams" class="calc-input" value="32" min="1">
+        </div>
+        <div class="calc-form-group">
+          <label class="calc-label" for="calc-days">Retention (Days)</label>
+          <input type="number" id="calc-days" class="calc-input" value="30" min="1">
+        </div>
+      </div>
+      <div class="calc-grid">
+        <div class="calc-form-group">
+          <label class="calc-label" for="calc-res">Resolution</label>
+          <select id="calc-res" class="calc-input">
+            <option value="720p">720p HD (1MP)</option>
+            <option value="1080p">1080p Full HD (2MP)</option>
+            <option value="4MP" selected>4MP Quad HD (1440p)</option>
+            <option value="4K">4K Ultra HD (8MP)</option>
+          </select>
+        </div>
+        <div class="calc-form-group">
+          <label class="calc-label" for="calc-codec">Codec</label>
+          <select id="calc-codec" class="calc-input">
+            <option value="H.265+" selected>H.265+ (Smart)</option>
+            <option value="H.265">H.265 / HEVC</option>
+            <option value="H.264">H.264 / AVC</option>
+          </select>
+        </div>
+      </div>
+      <div class="calc-form-group">
+        <label class="calc-label" for="calc-fps">Frame Rate (FPS)</label>
+        <input type="number" id="calc-fps" class="calc-input" value="25" min="1" max="60">
+      </div>
+      <button class="calc-btn" onclick="runStorageCalculator()">CALCULATE STORAGE</button>
+      <div class="calc-result-box" id="calc-result"></div>
+    </div>
+  </div>
+
+  <!-- DORI Distance Modal -->
+  <div class="modal-overlay" id="dori-modal" role="dialog" aria-modal="true" aria-labelledby="dori-modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="dori-modal-title">🎯 DORI Distance Estimator (EN 62676-4)</div>
+        <button class="modal-close" onclick="closeModal('dori-modal')" aria-label="Close modal">✕</button>
+      </div>
+      <div class="calc-grid">
+        <div class="calc-form-group">
+          <label class="calc-label" for="dori-focal">Focal Length (mm)</label>
+          <input type="number" id="dori-focal" class="calc-input" value="4.0" step="0.1" min="1">
+        </div>
+        <div class="calc-form-group">
+          <label class="calc-label" for="dori-sensor">Sensor Size</label>
+          <select id="dori-sensor" class="calc-input">
+            <option value="1/3">1/3"</option>
+            <option value="1/2.8" selected>1/2.8"</option>
+            <option value="1/2.7">1/2.7"</option>
+            <option value="1/1.8">1/1.8"</option>
+            <option value="1/1.2">1/1.2"</option>
+          </select>
+        </div>
+      </div>
+      <div class="calc-form-group">
+        <label class="calc-label" for="dori-width">Horizontal Resolution</label>
+        <select id="dori-width" class="calc-input">
+          <option value="1920">1080p Full HD (1920px)</option>
+          <option value="2560" selected>4MP Quad HD (2560px)</option>
+          <option value="3840">4K Ultra HD (3840px)</option>
+        </select>
+      </div>
+      <div class="calc-btn-row">
+        <button class="calc-btn" onclick="runDoriCalculator()">CALCULATE DORI</button>
+        <button class="calc-btn secondary" onclick="askDoriInChat()">ASK IN CHAT</button>
+      </div>
+      <div class="calc-result-box" id="dori-result"></div>
+    </div>
+  </div>
+
+  <script src="/js/chat.js"></script>
+</body>
+</html>
