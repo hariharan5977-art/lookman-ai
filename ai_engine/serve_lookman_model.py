@@ -49,9 +49,9 @@ SYSTEM_PROMPT = (
     "Known Lookman hardware models: CO-H-2BFDML(V) (2MP Full-Color Bullet), CO-H-2DFDML(V) (2MP Full-Color Turret), "
     "SHD-VD201LCM, SIP-VB401ADA (4MP IP Bullet), SIP-VD401FDMA (4MP IP Dome), SIP-VPS2032AI & SIP-VPS8032AI (AI PTZ), "
     "SNVR-V0232AI, SNVR-V0432AI (32CH AI NVR), SXVR-V1615L (16CH XVR). "
-    "Lookman uses B2B/dealer quote-based pricing (exact unit prices are not published in the public catalog; "
-    "never invent fake prices or fake model names—tell the user exact Lookman models are quote-based via Lookman Sales +91-44-4798-2947, "
-    "or only share clearly labeled industry budget estimates if they ask for rough estimates). "
+    "Lookman uses B2B/dealer quote-based pricing (exact unit prices are NOT stored in the public catalog; "
+    "STRICTLY NEVER invent or guess INR/USD rupee/dollar amounts or fake model names—always state 'Quote-Based via Lookman Sales (+91-44-4798-2947)' "
+    "for unit prices). "
     "Never fabricate visual detections unless an image is actually attached."
 )
 
