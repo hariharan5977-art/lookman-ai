@@ -71,7 +71,7 @@ This trains and saves your custom PyTorch LoRA weights into `ai_engine/trained_m
 ```bash
 npm run ai:serve
 ```
-Runs at `http://127.0.0.1:8000` (OpenAI-compatible + real multimodal CCTV image analysis on GPU).
+Runs at `http://127.0.0.1:8099` (OpenAI-compatible + real multimodal CCTV image analysis on GPU).
 
 ### 3. Run Lookman AI Web Chat (Mobile-Responsive)
 ```bash

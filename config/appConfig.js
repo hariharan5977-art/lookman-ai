@@ -11,7 +11,7 @@ const appConfig = {
   companyName: process.env.COMPANY_NAME || 'Lookman Security Technologies',
   platformName: process.env.PLATFORM_NAME || 'Lookman AI',
   version: '3.0.0',
-  localPyTorchUrl: process.env.LOOKMAN_LOCAL_AI_URL || 'http://127.0.0.1:8000',
+  localPyTorchUrl: process.env.LOOKMAN_LOCAL_AI_URL || 'http://127.0.0.1:8099',
   geminiApiKey: process.env.GEMINI_API_KEY || null,
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
   defaultModel: 'lookman-1.0-ultra',

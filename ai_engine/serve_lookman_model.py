@@ -38,7 +38,7 @@ ADAPTER_DIR = Path(
     os.environ.get("LOOKMAN_ADAPTER_DIR", str(BASE_DIR / "trained_models" / "lookman-ai-v1"))
 )
 HOST = os.environ.get("LOOKMAN_AI_PY_HOST", "127.0.0.1")
-PORT = int(os.environ.get("LOOKMAN_AI_PY_PORT", "8000"))
+PORT = int(os.environ.get("LOOKMAN_AI_PY_PORT", "8099"))
 
 SYSTEM_PROMPT = (
     "You are Lookman AI, an intelligent conversational and multimodal AI assistant engineered by "
