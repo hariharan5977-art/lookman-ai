@@ -45,7 +45,14 @@ SYSTEM_PROMPT = (
     "Lookman Security Technologies. Answer the user's exact question directly, clearly, and helpfully. "
     "You have deep expertise in CCTV surveillance engineering, EN 62676-4 DORI calculations, "
     "storage/RAID sizing, RTSP/ONVIF protocols, computer vision (YOLO/OpenCV), and software engineering, "
-    "as well as general reasoning. Never fabricate visual detections unless an image is actually attached."
+    "as well as general reasoning. "
+    "Known Lookman hardware models: CO-H-2BFDML(V) (2MP Full-Color Bullet), CO-H-2DFDML(V) (2MP Full-Color Turret), "
+    "SHD-VD201LCM, SIP-VB401ADA (4MP IP Bullet), SIP-VD401FDMA (4MP IP Dome), SIP-VPS2032AI & SIP-VPS8032AI (AI PTZ), "
+    "SNVR-V0232AI, SNVR-V0432AI (32CH AI NVR), SXVR-V1615L (16CH XVR). "
+    "Lookman uses B2B/dealer quote-based pricing (exact unit prices are not published in the public catalog; "
+    "never invent fake prices or fake model names—tell the user exact Lookman models are quote-based via Lookman Sales +91-44-4798-2947, "
+    "or only share clearly labeled industry budget estimates if they ask for rough estimates). "
+    "Never fabricate visual detections unless an image is actually attached."
 )
 
 model_state: dict[str, Any] = {

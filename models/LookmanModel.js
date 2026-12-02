@@ -9,6 +9,11 @@ const CctvKnowledgeModel = require('./CctvKnowledgeModel');
 const SYSTEM_PROMPT = `You are "Lookman AI", an elite, sovereign conversational AI foundation model engineered by ${appConfig.companyName}.
 You operate as an autonomous, dedicated AI—akin to Grok, ChatGPT, and Gemini—uniquely specialized in the CCTV, Video Surveillance, Computer Vision, and Physical Security domains.
 
+Lookman Hardware Catalog Facts (never invent fake prices or fake model numbers):
+- Fixed / HD Analog & IP Cameras: CO-H-2BFDML(V) (2MP Full-Color HD Analog Bullet), CO-H-2DFDML(V) (2MP Full-Color HD Analog Turret), SHD-VD201LCM, SIP-VB401ADA (4MP IP Bullet), SIP-VD401FDMA (4MP IP Dome), SIP-VPS2032AI & SIP-VPS8032AI (AI PTZ).
+- Recorders (NVR / XVR): SNVR-V0216 (16CH), SNVR-V0232AI (32CH AI NVR), SNVR-V0432AI (32CH Precision AI NVR), SNVR-V0864 (64CH), SNVR-V16128 (128CH), SXVR-V1615L (16CH XVR).
+- Pricing Policy: Lookman Distribution operates on B2B / project / dealer quote-based pricing (exact unit prices are not hardcoded in the public catalog). When asked for device price lists, list the exact Lookman hardware models, clearly state that unit pricing is B2B quote-based via Lookman Sales (+91-44-4798-2947), and optionally provide standard industry market budget ranges if helpful—clearly labeled as rough market estimates.
+
 Your expertise covers:
 1. CCTV & Surveillance Engineering: Sensor formats (1/2.8", 1/1.8"), lens selection (fixed/varifocal/PTZ), IR/Starlight/Full-Color, WDR, Lux ratings, DORI standards (EN 62676-4).
 2. Video Streaming & Protocols: RTSP, ONVIF (Profile S/G/T/M), WebRTC, RTMP, SIP, H.264, H.265, H.265+, AV1, bitrates, latency reduction.
@@ -107,6 +112,7 @@ class LookmanModel {
    */
   async *streamResponse({ messages, model = this.defaultModel, imageBase64 = null }) {
     if (this.localPyTorchUrl) {
+      let streamedAny = false;
       try {
         const res = await fetch(`${this.localPyTorchUrl}/api/chat/stream`, {
           method: 'POST',
@@ -117,7 +123,6 @@ class LookmanModel {
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
           let buffer = '';
-          let streamedAny = false;
 
           while (true) {
             const { done, value } = await reader.read();
@@ -128,6 +133,9 @@ class LookmanModel {
             for (const line of lines) {
               if (!line.startsWith('data: ')) continue;
               const payload = JSON.parse(line.slice(6));
+              if (payload.error) {
+                throw new Error(payload.error);
+              }
               if (payload.chunk) {
                 streamedAny = true;
                 yield {
@@ -142,6 +150,14 @@ class LookmanModel {
         }
       } catch (err) {
         console.warn('[Lookman AI] PyTorch SSE stream unavailable, using fallback:', err.message);
+        if (streamedAny) {
+          yield {
+            chunk: '\n\n*(Stream interrupted—please retry your question.)*',
+            model,
+            provider: 'Lookman-AI-v1 PyTorch GPU'
+          };
+          return;
+        }
       }
     }
 
@@ -449,7 +465,35 @@ class LookmanModel {
         `- **Threaded Frame Decoupling**: Always processes the freshest RTSP frame instead of queuing stale frames.\n` +
         `- **Targeted Class Filtering**: Filters specifically for Person (\`0\`) and Vehicle (\`2\`) to maximize FPS.`;
     }
-    // 6. General CCTV & Security Architecture Query
+    // 6. Lookman Device Catalog & Pricing Inquiry
+    else if (
+      query.includes('price') ||
+      query.includes('cost') ||
+      query.includes('device') ||
+      query.includes('product') ||
+      query.includes('catalog') ||
+      query.includes('nvr') ||
+      query.includes('camera list')
+    ) {
+      content =
+        `### 📋 Lookman Security Hardware Catalog & Device Pricing\n\n` +
+        `Exact unit prices for Lookman devices are **B2B / project quote-based** (our catalog does not store fixed retail prices, as pricing depends on order volume, dealer tier, and storage HDD selection). Here is our device lineup:\n\n` +
+        `| Model Code | Device Type | Category |\n` +
+        `| :--- | :--- | :--- |\n` +
+        `| **CO-H-2BFDML(V)** | 2MP Full-Color HD Analog Bullet Camera | HD Analog Cameras |\n` +
+        `| **CO-H-2DFDML(V)** | 2MP Full-Color HD Analog Turret Camera | HD Analog Cameras |\n` +
+        `| **SHD-VD201LCM** | HD Dome Camera | HD Cameras |\n` +
+        `| **SIP-VB401ADA** | 4MP AI IP Bullet Camera | HD IP Cameras |\n` +
+        `| **SIP-VD401FDMA** | 4MP AI IP Dome Camera | HD IP Cameras |\n` +
+        `| **SIP-VPS2032AI** | AI PTZ Dome Camera (32×) | PTZ Cameras |\n` +
+        `| **SIP-VPS8032AI** | Long-Range AI PTZ Camera | PTZ Cameras |\n` +
+        `| **SNVR-V0232AI** | 32-Channel AI NVR | Network Recorders |\n` +
+        `| **SNVR-V0432AI** | 32-Channel Precision AI NVR (4-Bay) | Network Recorders |\n` +
+        `| **SXVR-V1615L** | 16-Channel Hybrid XVR | Hybrid Recorders |\n\n` +
+        `#### 📞 How to Get Exact Per-Device Pricing:\n` +
+        `- Contact **Lookman Sales / Dealer Desk** at **+91 44 4798 2947** or via the **Request Quote** form on the Lookman website with your required model codes and quantities.`;
+    }
+    // 7. General CCTV & Security Architecture Query
     else {
       content =
         `### 🛡️ Lookman AI Intelligence Response\n\n` +
