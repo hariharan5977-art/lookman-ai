@@ -297,32 +297,46 @@ async function sendMessage() {
     let sseBuffer = '';
     let accumulatedText = '';
 
+    const processSseLine = (line) => {
+      if (!line.startsWith('data: ')) return;
+      let data;
+      try {
+        data = JSON.parse(line.slice(6));
+      } catch (e) {
+        return;
+      }
+      if (data.error) {
+        throw new Error(data.error);
+      }
+      if (data.chunk) {
+        accumulatedText += data.chunk;
+        assistantMsg.content = accumulatedText;
+        targetContentEl.innerHTML =
+          parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
+        container.scrollTop = container.scrollHeight;
+      }
+    };
+
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-
-      sseBuffer += decoder.decode(value, { stream: true });
-      const lines = sseBuffer.split('\n');
+      sseBuffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      const lines = sseBuffer.split(/\r?\n/);
       sseBuffer = lines.pop() || '';
 
       for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          try {
-            const data = JSON.parse(line.slice(6));
-            if (data.chunk) {
-              accumulatedText += data.chunk;
-              assistantMsg.content = accumulatedText;
-              targetContentEl.innerHTML =
-                parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-              container.scrollTop = container.scrollHeight;
-            }
-          } catch (e) {
-            // Ignore partial chunk JSON
-          }
-        }
+        processSseLine(line);
+      }
+
+      if (done) {
+        if (sseBuffer) processSseLine(sseBuffer);
+        break;
       }
     }
 
+    if (!accumulatedText.trim()) {
+      accumulatedText = '⚠️ Lookman AI returned an empty response. Please try asking again.';
+      assistantMsg.content = accumulatedText;
+    }
     targetContentEl.innerHTML = parseMarkdown(accumulatedText);
   } catch (err) {
     assistantMsg.content =
