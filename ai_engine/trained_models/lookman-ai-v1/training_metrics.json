@@ -1,0 +1,20 @@
+{
+  "model_name": "lookman-ai-v1",
+  "base_model": "Qwen/Qwen3-VL-2B-Instruct",
+  "gpu_name": "NVIDIA GeForce RTX 5070",
+  "precision": "bfloat16",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "num_samples": 20,
+  "epochs": 5,
+  "loss_history": [
+    2.4679,
+    2.0298,
+    1.724,
+    1.5198,
+    1.4325
+  ],
+  "final_loss": 1.4325,
+  "duration_sec": 27.11,
+  "peak_vram_gb": 5.01
+}

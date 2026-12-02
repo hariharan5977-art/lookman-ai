@@ -11,6 +11,16 @@ yarn-error.log*
 .env.test.local
 .env.production.local
 
+# AI Engine heavy local runtimes, cloned ComfyUI & binary model weights
+ai_engine/.venv/
+ai_engine/ComfyUI/
+ai_engine/trained_models/**/*.safetensors
+ai_engine/trained_models/**/*.bin
+ai_engine/comfyui_deps_filtered.txt
+creator_tools/
+__pycache__/
+*.pyc
+
 # OS / Editor files
 .DS_Store
 Thumbs.db

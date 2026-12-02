@@ -1,0 +1,92 @@
+{
+  "last_node_id": 4,
+  "last_link_id": 5,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LookmanAIModelLoader",
+      "pos": [60, 120],
+      "size": [360, 130],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "outputs": [
+        { "name": "lookman_model", "type": "LOOKMAN_AI_MODEL", "links": [1], "slot_index": 0 }
+      ],
+      "properties": { "Node name for S&R": "LookmanAIModelLoader" },
+      "widgets_values": [
+        "Qwen/Qwen3-VL-2B-Instruct",
+        "d:/New folder (5)/ai_engine/trained_models/lookman-ai-v1",
+        "bfloat16"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [60, 310],
+      "size": [320, 314],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "outputs": [
+        { "name": "IMAGE", "type": "IMAGE", "links": [2, 3], "slot_index": 0 },
+        { "name": "MASK", "type": "MASK", "links": null }
+      ],
+      "properties": { "Node name for S&R": "LoadImage" },
+      "widgets_values": ["example.png", "image"]
+    },
+    {
+      "id": 3,
+      "type": "LookmanAIVisionAnalyzer",
+      "pos": [480, 140],
+      "size": [420, 220],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        { "name": "lookman_model", "type": "LOOKMAN_AI_MODEL", "link": 1 },
+        { "name": "image", "type": "IMAGE", "link": 2 }
+      ],
+      "outputs": [
+        { "name": "analysis_report", "type": "STRING", "links": [4], "slot_index": 0 },
+        { "name": "threat_level", "type": "STRING", "links": [5], "slot_index": 1 }
+      ],
+      "properties": { "Node name for S&R": "LookmanAIVisionAnalyzer" },
+      "widgets_values": [
+        "Inspect this CCTV security frame. State the Threat Level (NONE/LOW/MEDIUM/HIGH/CRITICAL), list visible persons/vehicles/objects, note any security anomalies, and recommend an operator action.",
+        256,
+        0.2
+      ]
+    },
+    {
+      "id": 4,
+      "type": "LookmanAIAnnotateFrame",
+      "pos": [960, 180],
+      "size": [340, 140],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        { "name": "image", "type": "IMAGE", "link": 3 },
+        { "name": "analysis_report", "type": "STRING", "link": 4 },
+        { "name": "threat_level", "type": "STRING", "link": 5 }
+      ],
+      "outputs": [
+        { "name": "annotated_image", "type": "IMAGE", "links": [], "slot_index": 0 }
+      ],
+      "properties": { "Node name for S&R": "LookmanAIAnnotateFrame" },
+      "widgets_values": ["OBSERVED", "LOOKMAN AI | CAM-01"]
+    }
+  ],
+  "links": [
+    [1, 1, 0, 3, 0, "LOOKMAN_AI_MODEL"],
+    [2, 2, 0, 3, 1, "IMAGE"],
+    [3, 2, 0, 4, 0, "IMAGE"],
+    [4, 3, 0, 4, 1, "STRING"],
+    [5, 3, 1, 4, 2, "STRING"]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}

@@ -6,13 +6,19 @@
 const appConfig = require('../config/appConfig');
 const lookmanModel = require('../models/LookmanModel');
 
-exports.getHealth = (req, res) => {
+exports.getHealth = async (req, res) => {
+  const localPyTorch = await lookmanModel.checkLocalPyTorchHealth();
+  const mode = localPyTorch
+    ? 'PYTORCH_LORA_GPU_ACTIVE'
+    : lookmanModel.getMode();
+
   res.json({
     status: 'ONLINE',
     system: `${appConfig.platformName} Dedicated Intelligence Core`,
     architecture: 'MVC',
     version: appConfig.version,
-    mode: lookmanModel.getMode(),
+    mode,
+    localPyTorch: localPyTorch || null,
     timestamp: new Date().toISOString()
   });
 };

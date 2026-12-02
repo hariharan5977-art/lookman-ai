@@ -1,127 +1,95 @@
-# 🛡️ Lookman AI — Dedicated Conversational AI Platform (CCTV & Physical Security)
+# 🛡️ Lookman AI — Sovereign Open-Source AI Platform (Hugging Face + PyTorch + ComfyUI + MVC)
 
-**Lookman AI** is an independent, mobile-responsive conversational AI platform—built in the style of **Grok, ChatGPT, and Gemini**—specialized in **CCTV, Video Surveillance, Computer Vision, and Physical Security**.
-
-Engineered with a clean **MVC (Model-View-Controller)** architecture and an **OpenAI-compatible REST & streaming API**.
+**Lookman AI** is an independent, mobile-responsive conversational & multimodal AI platform—engineered in the style of **Grok, ChatGPT, and Gemini**—powered by your own fine-tuned open-source **PyTorch LoRA model (`lookman-ai-v1`)** built on **Hugging Face `Qwen/Qwen3-VL-2B-Instruct` (Apache 2.0)** and integrated natively with **ComfyUI**.
 
 ---
 
-## 🌟 Highlights
+## 🧠 Custom AI Model Stack (Lookman-AI-v1)
 
-- **Mobile-First & Responsive Chat Experience**:
-  - Slide-out navigation drawer with backdrop overlay on phones & tablets (`<= 768px`).
-  - Dynamic viewport (`100dvh`) with safe-area support for iOS/Android mobile browsers and virtual keyboards.
-  - Horizontally scrollable Markdown tables and syntax-highlighted code blocks that never break mobile layouts.
-  - Real-time SSE typewriter streaming, conversation history, multimodal CCTV snapshot uploads, and interactive Storage & DORI calculators.
-- **Clean MVC Architecture**:
-  - Strict separation across `config/`, `models/`, `views/`, `controllers/`, `routes/`, and `public/`.
-- **OpenAI-Compatible API (`/v1/chat/completions`)**:
-  - Works out-of-the-box with official OpenAI SDKs, LangChain, and `curl`.
+| Layer | Technology | Details |
+| :--- | :--- | :--- |
+| **Open-Source Foundation** | [`Qwen/Qwen3-VL-2B-Instruct`](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) | Apache 2.0 license, ungated, multimodal Vision + Text + Code |
+| **Deep Learning Runtime** | **PyTorch CUDA 12.8 (`cu128`)** | Native `bfloat16` training & inference on NVIDIA RTX 5070 |
+| **Custom Model Weights** | **PEFT LoRA (`lookman-ai-v1`)** | Fine-tuned on Lookman Security Technologies CCTV corpus (`ai_engine/dataset/lookman_cctv_dataset.jsonl`) |
+| **Visual Node Studio** | **ComfyUI + `ComfyUI-LookmanAI`** | Custom PyTorch nodes for loading `lookman-ai-v1`, inspecting CCTV images, chatting, and annotating frames |
+| **Web Application** | **Node.js Express MVC** | Mobile-responsive Chat UI + OpenAI-compatible `/v1/chat/completions` & SSE streaming |
 
 ---
 
-## 📁 MVC Project Structure
+## 📁 Project Structure (MVC + AI Engine)
 
 ```text
 lookman-ai/
 ├── config/
-│   └── appConfig.js            # Centralized environment & runtime config
+│   └── appConfig.js                      # Centralized environment & PyTorch/Gemini config
 ├── models/
-│   ├── CctvKnowledgeModel.js   # Storage, bandwidth, RAID & EN 62676-4 DORI math
-│   └── LookmanModel.js         # AI model registry, Gemini neural backend & offline core
+│   ├── CctvKnowledgeModel.js             # Storage, bandwidth, RAID & EN 62676-4 DORI math
+│   └── LookmanModel.js                   # Routes to Local PyTorch GPU -> Gemini Cloud -> Standalone
 ├── controllers/
-│   ├── chatController.js       # /v1/models, /v1/chat/completions, /api/chat/stream
-│   ├── toolsController.js      # /api/tools/calculate-storage, /api/tools/calculate-dori
-│   ├── healthController.js     # /api/health
-│   └── viewController.js       # Renders views/index.html
+│   ├── chatController.js                 # /v1/models, /v1/chat/completions, /api/chat/stream
+│   ├── toolsController.js                # /api/tools/calculate-storage, /api/tools/calculate-dori
+│   ├── healthController.js               # /api/health (reports PyTorch GPU & LoRA status)
+│   └── viewController.js                 # Renders views/index.html
 ├── routes/
-│   ├── index.js                # Master MVC route aggregator
-│   ├── viewRoutes.js           # Frontend page routes (/)
-│   ├── v1Routes.js             # OpenAI-compatible routes (/v1/*)
-│   └── apiRoutes.js            # Internal web app API routes (/api/*)
+│   ├── index.js                          # Master MVC route aggregator
+│   ├── viewRoutes.js                     # Frontend page routes (/)
+│   ├── v1Routes.js                       # OpenAI-compatible routes (/v1/*)
+│   └── apiRoutes.js                      # Internal web app API routes (/api/*)
 ├── views/
-│   └── index.html              # Mobile-responsive HTML view
+│   └── index.html                        # Mobile-responsive HTML view
 ├── public/
-│   ├── css/
-│   │   └── chat.css            # Responsive desktop, tablet & mobile stylesheet
-│   └── js/
-│       └── chat.js             # Frontend controller (SSE streaming, drawer, calculators)
-├── server.js                   # Express MVC bootstrap entry point
-├── package.json
-├── .env.example
-└── README.md
+│   ├── css/chat.css                      # Desktop, tablet & mobile stylesheet
+│   └── js/chat.js                        # Frontend controller (SSE streaming, drawer, calculators)
+├── ai_engine/                            # PyTorch + Hugging Face + ComfyUI Engine
+│   ├── dataset/
+│   │   └── lookman_cctv_dataset.jsonl    # Custom Lookman CCTV training dataset
+│   ├── trained_models/
+│   │   └── lookman-ai-v1/                # Fine-tuned PyTorch LoRA weights & model card
+│   ├── comfyui_custom_node/              # ComfyUI-LookmanAI PyTorch node pack
+│   ├── workflows/
+│   │   └── lookman_ai_cctv_workflow.json # Ready-to-load ComfyUI CCTV inspection workflow
+│   ├── train_lookman_lora.py             # PyTorch + PEFT LoRA fine-tuning trainer
+│   ├── serve_lookman_model.py            # FastAPI/PyTorch local GPU inference server (port 8000)
+│   ├── start_pytorch_server.bat          # One-click launcher for Lookman-AI-v1 GPU server
+│   └── start_comfyui.bat                 # One-click launcher for ComfyUI Studio (port 8188)
+├── server.js                             # Express MVC bootstrap entry point
+└── package.json
 ```
 
 ---
 
-## 🚀 Available Models
+## 🚀 Quick Start
 
-| Model ID | Name | Role & Capabilities |
-| :--- | :--- | :--- |
-| `lookman-1.0-ultra` | **Lookman AI 1.0 Ultra** | Flagship general CCTV & security intelligence model. Sizing, architecture, troubleshooting, and forensics. |
-| `lookman-1.0-vision` | **Lookman AI 1.0 Vision** | Multimodal vision model for CCTV snapshot inspection and visual scene threat analysis. |
-| `lookman-1.0-code` | **Lookman AI Code & Vision Engineer** | Specialized in production Python, OpenCV, YOLOv8/v11, RTSP pipelines, and ONVIF automation. |
-
----
-
-## 🛠️ Quick Start
-
-### 1. Clone & Install
+### 1. Train / Retrain Your Custom Lookman AI Model (PyTorch LoRA)
+Add more Q&A pairs to `ai_engine/dataset/lookman_cctv_dataset.jsonl` anytime, then run:
 ```bash
-git clone https://github.com/hariharan5977-art/lookman-ai.git
-cd lookman-ai
-npm install
+npm run ai:train
 ```
+This trains and saves your custom PyTorch LoRA weights into `ai_engine/trained_models/lookman-ai-v1/`.
 
-### 2. Configure Environment (Optional)
+### 2. Run Your Custom PyTorch AI Server (GPU)
 ```bash
-cp .env.example .env
+npm run ai:serve
 ```
-Set `GEMINI_API_KEY` in `.env` to activate cloud multimodal vision reasoning. Without a key, Lookman AI runs autonomously in standalone domain intelligence mode.
+Runs at `http://127.0.0.1:8000` (OpenAI-compatible + real multimodal CCTV image analysis on GPU).
 
-### 3. Run Server
+### 3. Run Lookman AI Web Chat (Mobile-Responsive)
 ```bash
 npm start
 ```
-- **Web Chat UI (Desktop & Mobile)**: `http://localhost:3000`
-- **OpenAI-Compatible API**: `http://localhost:3000/v1/chat/completions`
+Open `http://localhost:3000` — automatically connects to your local `lookman-ai-v1` PyTorch GPU server (`PYTORCH GPU LIVE`).
 
----
-
-## 🔌 API Usage Examples
-
-### Python (`openai` SDK drop-in)
-```python
-from openai import OpenAI
-
-client = OpenAI(
-    base_url="http://localhost:3000/v1",
-    api_key="lookman-sovereign-key"
-)
-
-response = client.chat.completions.create(
-    model="lookman-1.0-ultra",
-    messages=[
-        {"role": "user", "content": "Calculate 30-day storage for 64 4K cameras with H.265"}
-    ]
-)
-
-print(response.choices[0].message.content)
-```
-
-### cURL
+### 4. Launch ComfyUI with Lookman AI Custom Nodes
 ```bash
-curl http://localhost:3000/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "lookman-1.0-ultra",
-    "messages": [
-      {"role": "user", "content": "Explain DORI distances for an 8mm lens on a 1/2.8 4MP sensor"}
-    ]
-  }'
+npm run ai:comfyui
 ```
+Open `http://127.0.0.1:8188`, load `lookman_ai_cctv_workflow.json` from the Workflows menu, and run your custom PyTorch Lookman AI nodes:
+- **🛡️ Lookman AI Model Loader (PyTorch LoRA)**
+- **👁️ Lookman AI CCTV Vision Analyzer**
+- **💬 Lookman AI Security Chat**
+- **🎯 Lookman AI Annotate CCTV Frame**
 
 ---
 
 ## 🛡️ License
-Proprietary to **Lookman Security Technologies**. All rights reserved.
+Proprietary to **Lookman Security Technologies**. Base foundation model (`Qwen/Qwen3-VL-2B-Instruct`) licensed under **Apache 2.0**.

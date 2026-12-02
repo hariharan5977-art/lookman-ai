@@ -1,11 +1,14 @@
 {
   "name": "lookman-ai",
-  "version": "2.6.0",
-  "description": "Lookman AI - Dedicated Mobile-Responsive Conversational AI Platform (MVC) for CCTV & Physical Security",
+  "version": "3.0.0",
+  "description": "Lookman AI - Sovereign Open-Source PyTorch + Hugging Face + ComfyUI Conversational AI Platform (MVC)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "ai:train": "ai_engine\\.venv\\Scripts\\python.exe ai_engine\\train_lookman_lora.py",
+    "ai:serve": "ai_engine\\.venv\\Scripts\\python.exe ai_engine\\serve_lookman_model.py",
+    "ai:comfyui": "ai_engine\\.venv\\Scripts\\python.exe ai_engine\\ComfyUI\\main.py --listen 127.0.0.1 --port 8188"
   },
   "keywords": [
     "cctv",

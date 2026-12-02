@@ -57,7 +57,12 @@ async function syncHealthStatus() {
     const badgeText = document.querySelector('#status-badge .status-text');
     const badge = document.getElementById('status-badge');
     if (badgeText) {
-      badgeText.textContent = data.mode === 'CLOUD_NEURAL_ACTIVE' ? 'CLOUD NEURAL' : 'AI CORE ONLINE';
+      badgeText.textContent =
+        data.mode === 'PYTORCH_LORA_GPU_ACTIVE'
+          ? 'PYTORCH GPU LIVE'
+          : data.mode === 'CLOUD_NEURAL_ACTIVE'
+            ? 'CLOUD NEURAL'
+            : 'AI CORE ONLINE';
     }
     if (badge) {
       badge.title = `${data.system} (${data.architecture} v${data.version})`;

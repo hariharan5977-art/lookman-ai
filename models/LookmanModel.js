@@ -23,6 +23,7 @@ Voice and Tone:
 
 class LookmanModel {
   constructor() {
+    this.localPyTorchUrl = appConfig.localPyTorchUrl;
     this.apiKey = appConfig.geminiApiKey;
     this.defaultModel = appConfig.defaultModel;
     this.geminiModel = appConfig.geminiModel;
@@ -32,26 +33,40 @@ class LookmanModel {
     return [
       {
         id: 'lookman-1.0-ultra',
-        name: 'Lookman AI 1.0 Ultra',
-        description: 'Flagship general CCTV, surveillance engineering & security intelligence model',
+        name: 'Lookman AI 1.0 Ultra (Custom PyTorch LoRA)',
+        description: 'Flagship fine-tuned open-source Qwen3-VL PyTorch model for CCTV & security intelligence',
         contextWindow: '128k',
-        capabilities: ['Text', 'Security Architecture', 'Forensic Analysis', 'Troubleshooting']
+        capabilities: ['Text', 'Multimodal Vision', 'Security Architecture', 'PyTorch GPU']
       },
       {
         id: 'lookman-1.0-vision',
-        name: 'Lookman AI 1.0 Vision',
-        description: 'Multimodal vision model for CCTV snapshot inspection & visual scene threat analysis',
+        name: 'Lookman AI 1.0 Vision (Local Multimodal VLM)',
+        description: 'Multimodal vision model for real-time CCTV snapshot inspection & threat analysis on CUDA',
         contextWindow: '128k',
-        capabilities: ['Text', 'Multimodal Vision', 'Snapshot Inspection', 'Object Detection']
+        capabilities: ['Text', 'Multimodal Vision', 'Snapshot Inspection', 'ComfyUI Ready']
       },
       {
         id: 'lookman-1.0-code',
         name: 'Lookman AI Code & Vision Engineer',
-        description: 'Specialized in Python, OpenCV, RTSP ingestion pipelines, and ONVIF automation',
+        description: 'Specialized in Python, PyTorch, OpenCV, YOLOv8/v11, RTSP pipelines, and ONVIF automation',
         contextWindow: '64k',
-        capabilities: ['Python', 'OpenCV', 'YOLOv8', 'RTSP/ONVIF API Code']
+        capabilities: ['Python', 'PyTorch', 'OpenCV', 'YOLOv8', 'RTSP/ONVIF API Code']
       }
     ];
+  }
+
+  async checkLocalPyTorchHealth() {
+    if (!this.localPyTorchUrl) return null;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 1200);
+      const res = await fetch(`${this.localPyTorchUrl}/health`, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (res.ok) return await res.json();
+    } catch {
+      return null;
+    }
+    return null;
   }
 
   getMode() {
@@ -59,9 +74,21 @@ class LookmanModel {
   }
 
   /**
-   * Main chat completion handler
+   * Main chat completion handler:
+   * Priority 1 -> Custom fine-tuned Lookman-AI-v1 local PyTorch GPU server
+   * Priority 2 -> Gemini Cloud Neural Backend (if GEMINI_API_KEY is configured)
+   * Priority 3 -> Sovereign Standalone CCTV Domain Intelligence
    */
   async generateResponse({ messages, model = this.defaultModel, imageBase64 = null }) {
+    if (this.localPyTorchUrl) {
+      try {
+        const localRes = await this.callLocalPyTorchBackend({ messages, model, imageBase64 });
+        if (localRes) return localRes;
+      } catch (err) {
+        console.warn('[Lookman AI] Local PyTorch GPU backend unavailable, falling back:', err.message);
+      }
+    }
+
     if (this.apiKey) {
       try {
         const response = await this.callGeminiBackend({ messages, model, imageBase64 });
@@ -75,9 +102,49 @@ class LookmanModel {
   }
 
   /**
-   * Async generator streaming response chunks for ChatGPT / Grok style typewriter UX
+   * Async generator streaming response chunks for ChatGPT / Grok style typewriter UX.
+   * Streams directly token-by-token from local PyTorch GPU when active!
    */
   async *streamResponse({ messages, model = this.defaultModel, imageBase64 = null }) {
+    if (this.localPyTorchUrl) {
+      try {
+        const res = await fetch(`${this.localPyTorchUrl}/api/chat/stream`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages, model, imageBase64, max_tokens: 512, temperature: 0.3 })
+        });
+        if (res.ok && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let streamedAny = false;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.startsWith('data: ')) continue;
+              const payload = JSON.parse(line.slice(6));
+              if (payload.chunk) {
+                streamedAny = true;
+                yield {
+                  chunk: payload.chunk,
+                  model,
+                  provider: payload.provider || 'Lookman-AI-v1 PyTorch GPU'
+                };
+              }
+            }
+          }
+          if (streamedAny) return;
+        }
+      } catch (err) {
+        console.warn('[Lookman AI] PyTorch SSE stream unavailable, using fallback:', err.message);
+      }
+    }
+
     const fullResponse = await this.generateResponse({ messages, model, imageBase64 });
     const text = fullResponse.content;
 
@@ -87,6 +154,35 @@ class LookmanModel {
       yield { chunk, model: fullResponse.model, provider: fullResponse.provider };
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
+  }
+
+  async callLocalPyTorchBackend({ messages, model, imageBase64 }) {
+    const res = await fetch(`${this.localPyTorchUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages,
+        imageBase64,
+        max_tokens: 512,
+        temperature: 0.3,
+        stream: false
+      })
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const reply = data.choices?.[0]?.message?.content;
+      if (reply) {
+        return {
+          role: 'assistant',
+          content: reply,
+          model,
+          provider: data.provider || 'Lookman-AI-v1 PyTorch LoRA (Local GPU)'
+        };
+      }
+    }
+    return null;
   }
 
   async callGeminiBackend({ messages, model, imageBase64 }) {
