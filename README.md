@@ -48,8 +48,9 @@ lookman-ai/
 │   ├── comfyui_custom_node/              # ComfyUI-LookmanAI PyTorch node pack
 │   ├── workflows/
 │   │   └── lookman_ai_cctv_workflow.json # Ready-to-load ComfyUI CCTV inspection workflow
+│   ├── vms_addon/                        # Packs lookman-ai-v1 as a COLORON VMS ai.summary model (see below)
 │   ├── train_lookman_lora.py             # PyTorch + PEFT LoRA fine-tuning trainer
-│   ├── serve_lookman_model.py            # FastAPI/PyTorch local GPU inference server (port 8000)
+│   ├── serve_lookman_model.py            # FastAPI/PyTorch local GPU inference server (port 8099)
 │   ├── start_pytorch_server.bat          # One-click launcher for Lookman-AI-v1 GPU server
 │   └── start_comfyui.bat                 # One-click launcher for ComfyUI Studio (port 8188)
 ├── server.js                             # Express MVC bootstrap entry point
@@ -88,6 +89,32 @@ Open `http://127.0.0.1:8188`, load `lookman_ai_cctv_workflow.json` from the Work
 - **👁️ Lookman AI CCTV Vision Analyzer**
 - **💬 Lookman AI Security Chat**
 - **🎯 Lookman AI Annotate CCTV Frame**
+
+---
+
+## 🔌 Using Lookman AI as a COLORON VMS Plugin
+
+The COLORON VMS does **not** call this web app or the PyTorch server on port 8099. Its AI features are separately
+sold, signed `.vmsaddon` packages (installed to `%ProgramData%\COLORON\VMS\AddOns\<id>`) that only run with a valid
+per-PC `.vmslicence`. Lookman AI reaches the VMS in exactly one way: `lookman-ai-v1` packaged as a replacement model
+for the **`ai.summary`** add-on ("AI Descriptions and Activity Reports"), which the VMS runs through its own bundled
+llama.cpp `llama-server` on a random loopback port.
+
+| Part of this repo | VMS plugin? |
+| :--- | :--- |
+| Web chat (`npm start`, port 3000) and PyTorch server (port 8099) | No: standalone apps, the VMS never connects to them |
+| ComfyUI nodes | No: separate studio |
+| `lookman-ai-v1` LoRA, via `ai_engine/vms_addon/` | Yes: as an `ai.summary` model pack |
+
+Build the pack (merge LoRA → GGUF f16 → Q4_K_M → staged `AiSummaryPack` with a BOM-free `summary-pack.json`):
+```powershell
+powershell -ExecutionPolicy Bypass -File ai_engine\vms_addon\build_vms_pack.ps1
+```
+The staged folder is not trusted by the VMS until it is wrapped in a signed `ai.summary` `.vmsaddon` with the vendor
+tool (`Vms.AddOnTool` in the VMS repository). Compare it with the stock model before shipping it:
+`ai_engine\vms_addon\compare_vms_descriptions.py`. Read `ai_engine/vms_addon/MODEL_CARD.md` first: on the current
+evaluation `lookman-ai-v1` is **not yet better than stock Qwen3-VL-2B** for VMS descriptions (it guesses gender and
+gets storage arithmetic wrong), so it needs image → description training before it is sold as an upgrade.
 
 ---
 
