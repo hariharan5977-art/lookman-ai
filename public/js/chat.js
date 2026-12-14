@@ -59,7 +59,7 @@ async function syncHealthStatus() {
     if (badgeText) {
       badgeText.textContent =
         data.mode === 'PYTORCH_LORA_GPU_ACTIVE'
-          ? 'PYTORCH GPU LIVE'
+          ? 'LOCAL GPU LIVE'
           : data.mode === 'CLOUD_NEURAL_ACTIVE'
             ? 'CLOUD NEURAL'
             : 'AI CORE ONLINE';

@@ -1,6 +1,6 @@
-//! The AI engine helper commands that used to be npm scripts (`npm run ai:train` and so on).
-//! Training, the GPU server and ComfyUI are Python (PyTorch / Hugging Face / ComfyUI) and stay Python;
-//! these commands only start them with the project's virtual environment, from the project folder.
+//! Launchers for the two parts that must stay Python: LoRA training (PyTorch / PEFT) and ComfyUI (which only
+//! loads Python nodes). They run with the project's virtual environment, from the project folder.
+//! The model server is Rust now (`lookman-ai ai:serve`, see `llm`).
 
 use std::path::Path;
 use std::process::Command;
@@ -12,22 +12,16 @@ pub struct Script {
     pub args: &'static [&'static str],
 }
 
-pub const SCRIPTS: [Script; 3] = [
+pub const SCRIPTS: [Script; 2] = [
     Script {
         name: "ai:train",
-        about: "Fine-tune the lookman-ai-v1 LoRA (ai_engine/train_lookman_lora.py)",
+        about: "Fine-tune the lookman-ai-v1 LoRA (Python: ai_engine/train_lookman_lora.py)",
         script: &["ai_engine", "train_lookman_lora.py"],
         args: &[],
     },
     Script {
-        name: "ai:serve",
-        about: "Start the PyTorch GPU inference server on port 8099 (ai_engine/serve_lookman_model.py)",
-        script: &["ai_engine", "serve_lookman_model.py"],
-        args: &[],
-    },
-    Script {
         name: "ai:comfyui",
-        about: "Start ComfyUI with the Lookman nodes on 127.0.0.1:8188",
+        about: "Start ComfyUI with the Lookman nodes on 127.0.0.1:8188 (Python)",
         script: &["ai_engine", "ComfyUI", "main.py"],
         args: &["--listen", "127.0.0.1", "--port", "8188"],
     },
