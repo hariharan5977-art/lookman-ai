@@ -13,6 +13,8 @@ pub struct AppConfig {
     pub platform_name: String,
     pub version: &'static str,
     pub local_pytorch_url: String,
+    /// Key for the local model API (`lookman-ai ai:serve` with LOOKMAN_AI_API_KEY set).
+    pub local_ai_key: Option<String>,
     pub gemini_api_key: Option<String>,
     pub gemini_model: String,
     pub default_model: &'static str,
@@ -53,6 +55,10 @@ impl AppConfig {
             platform_name: env_or("PLATFORM_NAME", "Lookman AI"),
             version: env!("CARGO_PKG_VERSION"),
             local_pytorch_url: env_or("LOOKMAN_LOCAL_AI_URL", "http://127.0.0.1:8099"),
+            local_ai_key: std::env::var("LOOKMAN_AI_API_KEY")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
             gemini_api_key: std::env::var("GEMINI_API_KEY").ok().filter(|v| !v.is_empty()),
             gemini_model: env_or("GEMINI_MODEL", "gemini-2.0-flash"),
             default_model: "lookman-1.0-ultra",

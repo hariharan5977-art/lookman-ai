@@ -46,6 +46,7 @@ fn config(local_pytorch_url: String) -> AppConfig {
         platform_name: "Lookman AI".into(),
         version: env!("CARGO_PKG_VERSION"),
         local_pytorch_url,
+        local_ai_key: None,
         gemini_api_key: None,
         gemini_model: "gemini-2.0-flash".into(),
         default_model: "lookman-1.0-ultra",

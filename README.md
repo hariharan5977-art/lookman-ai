@@ -95,10 +95,18 @@ cargo run --release -- ai:serve
 Runs at `http://127.0.0.1:8099`: `/v1/chat/completions` (with `"stream": true` for SSE), `/v1/models`, `/health`,
 and `/api/chat/stream`. Images go in `imageBase64`. Any OpenAI-compatible client can use it.
 
+It is for programs, not web pages: no CORS, request bodies must be `application/json`, and it only answers requests
+addressed to `127.0.0.1` or `localhost`. To require a key, set `LOOKMAN_AI_API_KEY` in `.env`. Clients then send
+`Authorization: Bearer <key>`, and the web chat (step 4) sends it by itself. Opening the API to other computers
+(`LOOKMAN_AI_PY_HOST=0.0.0.0`) only works when a key is set.
+
 The model runs on llama.cpp's `llama-server` (official build b12977, Vulkan, which runs on NVIDIA, AMD and Intel GPUs).
-`lookman-ai` starts it on a private loopback port with a random key, picks the discrete GPU, and closes it when
-`lookman-ai` exits. File locations and options are in `.env` (see `.env.example`): `LOOKMAN_LLAMA_SERVER`,
-`LOOKMAN_GGUF_MODEL`, `LOOKMAN_GGUF_MMPROJ`, `LOOKMAN_GPU_DEVICE`, `LOOKMAN_CTX_SIZE`, `LOOKMAN_AI_PY_PORT`.
+`lookman-ai` starts it on a private loopback port (picked by llama-server itself) with a random key, picks the discrete
+GPU, and closes it when `lookman-ai` exits. File locations and options are in `.env` in the project folder (see
+`.env.example`): `LOOKMAN_LLAMA_SERVER`, `LOOKMAN_GGUF_MODEL`, `LOOKMAN_GGUF_MMPROJ` (full paths), `LOOKMAN_GPU_DEVICE`,
+`LOOKMAN_CTX_SIZE`, `LOOKMAN_AI_PY_PORT`, `LOOKMAN_AI_API_KEY`. The model commands read only the `.env` of the project
+that holds `lookman-ai.exe` (or of `LOOKMAN_ROOT`), never one in the folder you run them from, so a `.env` from
+somewhere else cannot make them start a different program.
 
 ### 3. Train / retrain the model (Python, PyTorch LoRA)
 Add more Q&A pairs to `ai_engine/dataset/lookman_cctv_dataset.jsonl` anytime, then run:

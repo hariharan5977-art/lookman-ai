@@ -52,24 +52,43 @@ pub struct LlmConfig {
     /// Where `ai:serve` listens (same variables as the PyTorch server).
     pub host: String,
     pub port: u16,
+    /// Bearer key `ai:serve` requires (LOOKMAN_AI_API_KEY); the web chat server sends the same variable.
+    pub api_key: Option<String>,
     /// Print llama-server's own log (LOOKMAN_LLAMA_LOG=1).
     pub show_llama_log: bool,
 }
 
-fn env_path(name: &str, default: &str) -> PathBuf {
-    PathBuf::from(std::env::var(name).ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| default.to_string()))
+/// The folder whose `.env` configures the model engine: LOOKMAN_ROOT from the environment, else the project folder
+/// holding this program (`target\release\lookman-ai.exe` is two levels down). Never the current folder: a `.env`
+/// there could name any program as LOOKMAN_LLAMA_SERVER, and `lookman-ai chat` is run from anywhere.
+pub fn config_root() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("LOOKMAN_ROOT").filter(|r| !r.is_empty()) {
+        return Some(PathBuf::from(root));
+    }
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors().skip(1).find(|p| p.join("views").join("index.html").is_file()).map(Path::to_path_buf)
+}
+
+/// A file path setting; it must be a full path, so the file found does not depend on the current folder.
+fn file_setting(name: &str, value: Option<String>, default: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(value.unwrap_or_else(|| default.to_string()));
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(format!("{name} must be a full path such as {default}, got {}", path.display()))
+    }
 }
 
 impl LlmConfig {
-    /// Reads `.env` from the current folder, then from the project folder, then the environment.
-    pub fn from_env(project_root: &Path) -> Result<Self, String> {
-        let _ = dotenvy::from_path(".env");
-        let _ = dotenvy::from_path(project_root.join(".env"));
+    /// Reads `root\.env` (see [`config_root`]) without overriding variables already set, then the environment.
+    pub fn from_env(root: Option<&Path>) -> Result<Self, String> {
+        if let Some(root) = root {
+            let _ = dotenvy::from_path(root.join(".env"));
+        }
         let var = |name: &str| std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let mmproj = match var("LOOKMAN_GGUF_MMPROJ") {
             Some(v) if v.eq_ignore_ascii_case("none") => None,
-            Some(v) => Some(PathBuf::from(v)),
-            None => Some(PathBuf::from(DEFAULT_MMPROJ)),
+            v => Some(file_setting("LOOKMAN_GGUF_MMPROJ", v, DEFAULT_MMPROJ)?),
         };
         let number = |name: &str, default: u32| -> Result<u32, String> {
             match var(name) {
@@ -79,15 +98,31 @@ impl LlmConfig {
         };
         let port = number("LOOKMAN_AI_PY_PORT", 8099)?;
         Ok(Self {
-            llama_server: env_path("LOOKMAN_LLAMA_SERVER", DEFAULT_LLAMA_SERVER),
-            model: env_path("LOOKMAN_GGUF_MODEL", DEFAULT_MODEL),
+            llama_server: file_setting("LOOKMAN_LLAMA_SERVER", var("LOOKMAN_LLAMA_SERVER"), DEFAULT_LLAMA_SERVER)?,
+            model: file_setting("LOOKMAN_GGUF_MODEL", var("LOOKMAN_GGUF_MODEL"), DEFAULT_MODEL)?,
             mmproj,
             device: var("LOOKMAN_GPU_DEVICE"),
             ctx_size: number("LOOKMAN_CTX_SIZE", 8192)?,
             model_label: var("LOOKMAN_MODEL_LABEL").unwrap_or_else(|| "Lookman-AI-v1".into()),
             host: var("LOOKMAN_AI_PY_HOST").unwrap_or_else(|| "127.0.0.1".into()),
             port: u16::try_from(port).ok().filter(|p| *p > 0).ok_or("LOOKMAN_AI_PY_PORT must be 1-65535")?,
+            api_key: var("LOOKMAN_AI_API_KEY"),
             show_llama_log: var("LOOKMAN_LLAMA_LOG").is_some_and(|v| v != "0"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn file_settings_must_be_full_paths() {
+        let default = r"D:\models\a.gguf";
+        assert_eq!(file_setting("X", None, default).unwrap(), PathBuf::from(default));
+        assert_eq!(file_setting("X", Some(r"E:\b.gguf".into()), default).unwrap(), PathBuf::from(r"E:\b.gguf"));
+        let err = file_setting("LOOKMAN_LLAMA_SERVER", Some(r"llama\llama-server.exe".into()), default).unwrap_err();
+        assert!(err.starts_with("LOOKMAN_LLAMA_SERVER must be a full path"), "{err}");
     }
 }

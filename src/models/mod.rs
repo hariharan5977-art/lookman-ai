@@ -139,10 +139,18 @@ impl LookmanModel {
         Some(self.cfg.local_pytorch_url.as_str()).filter(|u| !u.is_empty())
     }
 
+    /// A request to the local model API, carrying its key (LOOKMAN_AI_API_KEY) when one is set.
+    fn local(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match &self.cfg.local_ai_key {
+            Some(key) => req.bearer_auth(key),
+            None => req,
+        }
+    }
+
     /// GET {local}/health with a 1.2 s limit; the parsed JSON when it answers 2xx, otherwise None.
     pub async fn check_local_pytorch_health(&self) -> Option<Value> {
         let url = self.local_url()?;
-        let send = self.http.get(format!("{url}/health")).send();
+        let send = self.local(self.http.get(format!("{url}/health"))).send();
         let res = tokio::time::timeout(Duration::from_millis(1200), send).await.ok()?.ok()?;
         if res.status().is_success() {
             return res.json::<Value>().await.ok();
@@ -253,7 +261,9 @@ impl LookmanModel {
         }
         body.insert("max_tokens".into(), json!(512));
         body.insert("temperature".into(), json!(0.3));
-        let res = self.send_with_header_timeout(self.http.post(format!("{url}/api/chat/stream")).json(&body)).await?;
+        let res = self
+            .send_with_header_timeout(self.local(self.http.post(format!("{url}/api/chat/stream"))).json(&body))
+            .await?;
         let status = res.status();
         if status.is_success() && !matches!(status.as_u16(), 204 | 205) {
             Ok(Some(res))
@@ -273,8 +283,9 @@ impl LookmanModel {
         body.insert("max_tokens".into(), json!(512));
         body.insert("temperature".into(), json!(0.3));
         body.insert("stream".into(), json!(false));
-        let res =
-            self.send_with_header_timeout(self.http.post(format!("{url}/v1/chat/completions")).json(&body)).await?;
+        let res = self
+            .send_with_header_timeout(self.local(self.http.post(format!("{url}/v1/chat/completions"))).json(&body))
+            .await?;
         if !res.status().is_success() {
             return Ok(None);
         }

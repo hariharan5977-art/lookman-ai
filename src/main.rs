@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 use axum::ServiceExt;
 use lookman_ai::config::{find_project_root, AppConfig};
-use lookman_ai::llm::{cli, server, LlmConfig};
+use lookman_ai::llm::{self, cli, server, LlmConfig};
 use lookman_ai::pack::{self, PackOptions};
 use lookman_ai::scripts::SCRIPTS;
 
@@ -30,7 +30,7 @@ fn usage() {
     for s in &SCRIPTS {
         println!("  {:<28} {}", s.name, s.about);
     }
-    println!("\nSettings come from .env (see .env.example).");
+    println!("\nSettings come from .env in the project folder (see .env.example).");
 }
 
 fn fail(e: impl std::fmt::Display) -> ExitCode {
@@ -44,7 +44,7 @@ where
     F: FnOnce(LlmConfig) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
-    let cfg = match LlmConfig::from_env(&find_project_root()) {
+    let cfg = match LlmConfig::from_env(llm::config_root().as_deref()) {
         Ok(c) => c,
         Err(e) => return fail(e),
     };

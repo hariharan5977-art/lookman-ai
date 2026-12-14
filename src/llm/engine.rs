@@ -177,7 +177,7 @@ impl Engine {
             }
             let res = match request.send().await {
                 Ok(r) => r,
-                Err(e) => { yield Err(e.to_string()); return; }
+                Err(e) => { yield Err(e.without_url().to_string()); return; }
             };
             if !res.status().is_success() {
                 yield Err(error_message(res).await);
@@ -188,7 +188,7 @@ impl Engine {
             while let Some(chunk) = body.next().await {
                 match chunk {
                     Ok(bytes) => pending.extend_from_slice(&bytes),
-                    Err(e) => { yield Err(e.to_string()); return; }
+                    Err(e) => { yield Err(e.without_url().to_string()); return; }
                 }
                 // Only complete lines are decoded, so a character split across reads stays whole.
                 while let Some(end) = pending.iter().position(|b| *b == b'\n') {
@@ -208,12 +208,15 @@ impl Engine {
         }
     }
 
+    /// The error for the caller. llama-server's log (file paths, GPU details) goes to this console only, never
+    /// into the message, which `ai:serve` sends to HTTP clients; the URL is left out too (it names the private port).
     fn failure(&self, e: reqwest::Error) -> String {
         match &self.server {
             Some(server) if server.exited() => {
-                format!("the model process (llama-server) stopped:\n{}", server.log_tail())
+                eprintln!("[Lookman AI] llama-server stopped. Its last output:\n{}", server.log_tail());
+                "the model process (llama-server) stopped; its log is in the lookman-ai console".to_string()
             }
-            _ => e.to_string(),
+            _ => e.without_url().to_string(),
         }
     }
 }

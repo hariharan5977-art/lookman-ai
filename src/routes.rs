@@ -50,7 +50,7 @@ pub fn router(state: AppState) -> Router {
 
 /// `cors()` with its defaults: `Access-Control-Allow-Origin: *` on every response, and every OPTIONS request
 /// answered here as a preflight (204) that echoes the requested headers.
-pub(crate) async fn cors(req: Request, next: Next) -> Response {
+async fn cors(req: Request, next: Next) -> Response {
     let any_origin = HeaderValue::from_static("*");
     if req.method() != Method::OPTIONS {
         let mut res = next.run(req).await;

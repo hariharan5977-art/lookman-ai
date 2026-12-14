@@ -4,13 +4,19 @@
 //! - GET  /v1/models              the model list
 //! - POST /v1/chat/completions    OpenAI-style answer, or OpenAI-style SSE with `"stream": true`
 //! - POST /api/chat/stream        SSE of `{"chunk", "provider", "done"}` events
+//!
+//! Only programs, not web pages, use it: no CORS headers, POST bodies must be `application/json` (a page cannot
+//! send that to another site without CORS approval), and while it listens on 127.0.0.1 the Host header must name
+//! this PC (so a page cannot reach it through a DNS name pointed at 127.0.0.1). With LOOKMAN_AI_API_KEY set, every
+//! request needs `Authorization: Bearer KEY`; listening beyond this PC requires that key.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
-use axum::extract::State;
-use axum::http::{header, StatusCode};
-use axum::middleware;
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -24,22 +30,87 @@ use crate::controllers::{now_ms, now_s};
 #[derive(Clone)]
 struct ModelApi {
     engine: Arc<Engine>,
+    /// The model's file name (no folder: /api/health on the web chat server passes this on).
     model_file: String,
 }
 
+/// Who may use the model API.
+#[derive(Clone)]
+struct Access {
+    key: Option<Arc<str>>,
+    /// Listening on this PC only, so the Host header must name this PC too.
+    local_only: bool,
+}
+
+fn is_local_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost") || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The name in a Host header: `127.0.0.1:8099` → `127.0.0.1`, `[::1]:8099` → `::1`.
+fn host_name(host: &str) -> &str {
+    match host.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => host.rsplit_once(':').map_or(host, |(name, _)| name),
+    }
+}
+
+/// Compares without stopping at the first difference, so timing does not reveal how much of a guess was right.
+fn same_secret(given: &[u8], key: &[u8]) -> bool {
+    given.len() == key.len() && given.iter().zip(key).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
+}
+
+fn is_json(headers: &HeaderMap) -> bool {
+    let media = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).and_then(|v| v.split(';').next());
+    media.is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+}
+
+async fn guard(State(access): State<Access>, req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    if access.local_only {
+        // HTTP/1.1 sends Host; HTTP/2 puts it in the URI.
+        let host =
+            headers.get(header::HOST).and_then(|v| v.to_str().ok()).or(req.uri().authority().map(|a| a.as_str()));
+        if !host.map(host_name).is_some_and(is_local_host) {
+            return detail(StatusCode::FORBIDDEN, "The model API only answers requests addressed to 127.0.0.1");
+        }
+    }
+    if let Some(key) = &access.key {
+        let given = headers.get(header::AUTHORIZATION).map(|v| v.as_bytes()).unwrap_or_default();
+        let ok =
+            given.len() > 7 && given[..7].eq_ignore_ascii_case(b"bearer ") && same_secret(&given[7..], key.as_bytes());
+        if !ok {
+            let mut res = detail(StatusCode::UNAUTHORIZED, "Missing or wrong API key (LOOKMAN_AI_API_KEY)");
+            res.headers_mut().insert(header::WWW_AUTHENTICATE, header::HeaderValue::from_static("Bearer"));
+            return res;
+        }
+    }
+    if req.method() == Method::POST && !is_json(headers) {
+        return detail(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Send the request body as application/json");
+    }
+    next.run(req).await
+}
+
 pub fn router(engine: Arc<Engine>, cfg: &LlmConfig) -> Router {
-    let state = ModelApi { engine, model_file: cfg.model.display().to_string() };
+    let model_file = cfg.model.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let access = Access { key: cfg.api_key.as_deref().map(Arc::from), local_only: is_local_host(&cfg.host) };
     Router::new()
         .route("/health", get(health))
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat_completions))
         .route("/api/chat/stream", post(stream_chat))
-        .layer(middleware::from_fn(crate::routes::cors))
-        .with_state(state)
+        .with_state(ModelApi { engine, model_file })
+        .layer(middleware::from_fn_with_state(access, guard))
 }
 
 /// Binds first (so a busy port fails at once), then loads the model, then serves until Ctrl+C.
 pub async fn serve(cfg: LlmConfig) -> Result<(), String> {
+    if !is_local_host(&cfg.host) && cfg.api_key.is_none() {
+        return Err(format!(
+            "LOOKMAN_AI_PY_HOST={} would let other computers use the model without a key. Set LOOKMAN_AI_API_KEY \
+             in .env first (the web chat server sends the same variable), or use 127.0.0.1.",
+            cfg.host
+        ));
+    }
     let listener = tokio::net::TcpListener::bind((cfg.host.as_str(), cfg.port)).await.map_err(|e| {
         format!(
             "Cannot listen on {}:{}: {e}. Set LOOKMAN_AI_PY_PORT to a free port (and LOOKMAN_LOCAL_AI_URL to match).",

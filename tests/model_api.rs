@@ -69,28 +69,44 @@ fn config() -> LlmConfig {
         model_label: "Lookman-AI-v1".into(),
         host: "127.0.0.1".into(),
         port: 8099,
+        api_key: None,
         show_llama_log: false,
     }
 }
 
-async fn model_api() -> (Router, Seen) {
+async fn model_api_with(cfg: LlmConfig) -> (Router, Seen) {
     let seen: Seen = Arc::default();
     let fake = Router::new().route("/v1/chat/completions", post(fake_llama)).with_state(seen.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, fake).await.unwrap() });
-    let engine = Engine::connect(&url, KEY, "Mock GPU", &config()).unwrap();
-    (server::router(Arc::new(engine), &config()), seen)
+    let engine = Engine::connect(&url, KEY, "Mock GPU", &cfg).unwrap();
+    (server::router(Arc::new(engine), &cfg), seen)
 }
 
-async fn call(app: &Router, method: &str, path: &str, body: Option<Value>) -> (StatusCode, String, String) {
-    let req = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, "application/json");
-    let req = req.body(body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).unwrap();
+async fn model_api() -> (Router, Seen) {
+    model_api_with(config()).await
+}
+
+/// Sends a request built by the caller; returns status, headers and body text.
+async fn send(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, String) {
     let res = app.clone().oneshot(req).await.unwrap();
-    let status = res.status();
-    let ct = res.headers().get(header::CONTENT_TYPE).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+    let (status, headers) = (res.status(), res.headers().clone());
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    (status, ct, String::from_utf8(bytes.to_vec()).unwrap())
+    (status, headers, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+/// A JSON request as the web chat server sends it (Host 127.0.0.1:8099).
+async fn call(app: &Router, method: &str, path: &str, body: Option<Value>) -> (StatusCode, String, String) {
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, "127.0.0.1:8099")
+        .header(header::CONTENT_TYPE, "application/json");
+    let req = req.body(body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).unwrap();
+    let (status, headers, body) = send(app, req).await;
+    let ct = headers.get(header::CONTENT_TYPE).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+    (status, ct, body)
 }
 
 fn events(body: &str) -> Vec<Value> {
@@ -113,6 +129,7 @@ async fn status_endpoints() {
     assert_eq!(health["status"], "ONLINE");
     assert_eq!(health["gpu"], "Mock GPU");
     assert_eq!(health["custom_lora_loaded"], true);
+    assert_eq!(health["model_file"], "lookman-ai-v1-f16.gguf", "the file name only, no folder");
     let (_, _, body) = call(&app, "GET", "/v1/models", None).await;
     assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["data"][0]["id"], "lookman-ai-v1");
 }
@@ -193,4 +210,74 @@ async fn errors() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(call(&app, "POST", "/api/chat/stream", None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // llama-server unreachable: the error names neither its address nor its private port.
+    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", gone.local_addr().unwrap());
+    drop(gone);
+    let engine = Engine::connect(&url, KEY, "Mock GPU", &config()).unwrap();
+    let app = server::router(Arc::new(engine), &config());
+    let (status, _, body) = call(&app, "POST", "/v1/chat/completions", Some(user("hi"))).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!body.contains("127.0.0.1"), "{body}");
+}
+
+fn request(method: &str, host: Option<&str>, content_type: Option<&str>, auth: Option<&str>) -> Request<Body> {
+    let mut req = Request::builder().method(method).uri(if method == "GET" { "/health" } else { "/api/chat/stream" });
+    for (name, value) in [(header::HOST, host), (header::CONTENT_TYPE, content_type), (header::AUTHORIZATION, auth)] {
+        if let Some(v) = value {
+            req = req.header(name, v);
+        }
+    }
+    let body = if method == "POST" { user("hi").to_string() } else { String::new() };
+    req.body(Body::from(body)).unwrap()
+}
+
+#[tokio::test]
+async fn only_programs_on_this_pc_can_use_it() {
+    let (app, _) = model_api().await;
+    let json = Some("application/json");
+    // The address a web page would have to use (DNS rebinding), or no Host at all: refused.
+    for host in [Some("attacker.example:8099"), Some("192.168.1.20:8099"), None] {
+        assert_eq!(send(&app, request("GET", host, None, None)).await.0, StatusCode::FORBIDDEN, "{host:?}");
+    }
+    for host in ["127.0.0.1:8099", "localhost:8099", "[::1]:8099", "LOCALHOST"] {
+        assert_eq!(send(&app, request("GET", Some(host), None, None)).await.0, StatusCode::OK, "{host}");
+    }
+    // A form or text/plain body (what a page may send without asking): refused before any work is done.
+    for ct in [None, Some("text/plain"), Some("application/x-www-form-urlencoded")] {
+        let (status, ..) = send(&app, request("POST", Some("127.0.0.1:8099"), ct, None)).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{ct:?}");
+    }
+    let (status, ..) =
+        send(&app, request("POST", Some("127.0.0.1"), Some("Application/JSON; charset=utf-8"), None)).await;
+    assert_eq!(status, StatusCode::OK);
+    // No CORS: no allow-origin header, and preflights are not approved.
+    let (status, headers, _) = send(&app, request("GET", Some("127.0.0.1"), None, None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+    let (status, headers, _) = send(&app, request("OPTIONS", Some("127.0.0.1"), None, None)).await;
+    assert!(!status.is_success() && headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none(), "{status}");
+
+    // With LOOKMAN_AI_API_KEY every request needs it.
+    let (app, _) = model_api_with(LlmConfig { api_key: Some("s3cret".into()), ..config() }).await;
+    let host = Some("127.0.0.1:8099");
+    for auth in [None, Some("Bearer wrong"), Some("Bearer s3cre"), Some("s3cret"), Some("Basic czNjcmV0")] {
+        let (status, headers, _) = send(&app, request("GET", host, None, auth)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{auth:?}");
+        assert_eq!(headers[header::WWW_AUTHENTICATE], "Bearer");
+        assert_eq!(send(&app, request("POST", host, json, auth)).await.0, StatusCode::UNAUTHORIZED, "{auth:?}");
+    }
+    for auth in ["Bearer s3cret", "bearer s3cret"] {
+        assert_eq!(send(&app, request("GET", host, None, Some(auth))).await.0, StatusCode::OK, "{auth}");
+        assert_eq!(send(&app, request("POST", host, json, Some(auth))).await.0, StatusCode::OK, "{auth}");
+    }
+
+    // Listening beyond this PC: any Host is fine, but the key is then required to start at all.
+    let lan = LlmConfig { host: "0.0.0.0".into(), api_key: Some("s3cret".into()), ..config() };
+    let (app, _) = model_api_with(lan.clone()).await;
+    let (status, ..) = send(&app, request("GET", Some("192.168.1.20:8099"), None, Some("Bearer s3cret"))).await;
+    assert_eq!(status, StatusCode::OK);
+    let err = server::serve(LlmConfig { api_key: None, ..lan }).await.unwrap_err();
+    assert!(err.contains("LOOKMAN_AI_API_KEY"), "{err}");
 }

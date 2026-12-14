@@ -1,12 +1,13 @@
-//! Starts llama.cpp's llama-server for lookman-ai-v1 and keeps it private to this process: a free loopback
-//! port, a random API key passed in a file (so other programs on the PC cannot use the model), the discrete
-//! GPU chosen explicitly (llama.cpp would otherwise also consider an integrated GPU), and on Windows a job
-//! object so llama-server closes with lookman-ai however lookman-ai ends.
+//! Starts llama.cpp's llama-server for lookman-ai-v1 and keeps it private to this process: a loopback port that
+//! llama-server takes itself (`--port 0`, so no other program can grab it first) and reports in its log, a random
+//! API key passed in a file (so other programs on the PC cannot use the model), the discrete GPU chosen
+//! explicitly (llama.cpp would otherwise also consider an integrated GPU), and on Windows a job object so
+//! llama-server closes with lookman-ai however lookman-ai ends.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use regex::Regex;
@@ -81,9 +82,14 @@ fn random_hex(bytes: usize) -> Result<String, String> {
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn free_loopback_port() -> Result<u16, String> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| format!("No free local port: {e}"))?;
-    listener.local_addr().map(|a| a.port()).map_err(|e| e.to_string())
+/// The port in llama-server's `listening on http://127.0.0.1:PORT` log line (b12977; older builds wrote
+/// `server is listening on http://127.0.0.1:PORT - starting the main loop`).
+pub fn listening_port(line: &str) -> Option<u16> {
+    static LISTENING: OnceLock<Regex> = OnceLock::new();
+    let re = LISTENING.get_or_init(|| {
+        Regex::new(r"listening on http://127\.0\.0\.1:([0-9]{1,5})(?: - starting the main loop)?\s*$").unwrap()
+    });
+    re.captures(line).and_then(|c| c[1].parse().ok()).filter(|p| *p > 0)
 }
 
 impl LlamaServer {
@@ -117,7 +123,6 @@ impl LlamaServer {
             },
         };
 
-        let port = free_loopback_port()?;
         let api_key = random_hex(24)?;
         let key_file = std::env::temp_dir().join(format!("lookman-llama-{}-{}.key", std::process::id(), &api_key[..8]));
         std::fs::write(&key_file, &api_key).map_err(|e| format!("Cannot write {}: {e}", key_file.display()))?;
@@ -130,7 +135,7 @@ impl LlamaServer {
             // About 1024x1024 pixels per image, the size the PyTorch server scaled images down to.
             cmd.arg("--mmproj").arg(mmproj).args(["--image-max-tokens", "1024"]);
         }
-        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string()])
+        cmd.args(["--host", "127.0.0.1", "--port", "0"])
             .arg("--api-key-file")
             .arg(&key_file)
             .args(["--offline", "--no-ui", "--no-slots", "-np", "1"])
@@ -156,13 +161,19 @@ impl LlamaServer {
         };
 
         let log = Arc::new(Mutex::new(VecDeque::with_capacity(LOG_LINES_KEPT)));
+        let port = Arc::new(OnceLock::new());
         if let Some(stderr) = child.stderr.take() {
-            let (log, echo) = (log.clone(), cfg.show_llama_log);
+            let (log, port, echo) = (log.clone(), port.clone(), cfg.show_llama_log);
             tokio::spawn(async move {
                 let mut lines = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     if echo {
                         eprintln!("[llama-server] {line}");
+                    }
+                    if port.get().is_none() {
+                        if let Some(p) = listening_port(&line) {
+                            let _ = port.set(p);
+                        }
                     }
                     let mut log = log.lock().unwrap();
                     if log.len() == LOG_LINES_KEPT {
@@ -173,8 +184,8 @@ impl LlamaServer {
             });
         }
 
-        let server = Self {
-            base_url: format!("http://127.0.0.1:{port}"),
+        let mut server = Self {
+            base_url: String::new(),
             api_key,
             device_name,
             log,
@@ -182,18 +193,23 @@ impl LlamaServer {
             _job: job,
             child: Mutex::new(child),
         };
-        server.wait_until_ready().await?;
+        server.wait_until_ready(&port).await?;
         Ok(server)
     }
 
-    async fn wait_until_ready(&self) -> Result<(), String> {
+    /// Waits for llama-server to report its port, then for its /health to answer. The key is only sent to the
+    /// port llama-server itself said it is listening on.
+    async fn wait_until_ready(&mut self, port: &OnceLock<u16>) -> Result<(), String> {
         let http =
             reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().map_err(|e| e.to_string())?;
         let started = Instant::now();
         loop {
-            let res = http.get(format!("{}/health", self.base_url)).bearer_auth(&self.api_key).send().await;
-            if res.is_ok_and(|r| r.status().is_success()) {
-                return Ok(());
+            if let Some(port) = port.get() {
+                self.base_url = format!("http://127.0.0.1:{port}");
+                let res = http.get(format!("{}/health", self.base_url)).bearer_auth(&self.api_key).send().await;
+                if res.is_ok_and(|r| r.status().is_success()) {
+                    return Ok(());
+                }
             }
             if self.exited() {
                 tokio::time::sleep(Duration::from_millis(300)).await; // let the log reader take the last lines
@@ -203,8 +219,13 @@ impl LlamaServer {
                 ));
             }
             if started.elapsed() > READY_TIMEOUT {
+                let port_note = if port.get().is_none() {
+                    " It never logged \"listening on http://127.0.0.1:PORT\" (use llama.cpp b12977 or newer)."
+                } else {
+                    ""
+                };
                 return Err(format!(
-                    "llama-server was not ready after {}s. Its last output:\n{}",
+                    "llama-server was not ready after {}s.{port_note} Its last output:\n{}",
                     READY_TIMEOUT.as_secs(),
                     self.log_tail()
                 ));
@@ -297,5 +318,22 @@ mod tests {
         let only_igpu = &devices[..1];
         assert_eq!(choose_device(only_igpu).unwrap().id, "Vulkan0");
         assert!(choose_device(&[]).is_none());
+    }
+
+    #[test]
+    fn reads_the_port_llama_server_listens_on() {
+        // b12977 with --port 0, as logged on this PC.
+        assert_eq!(
+            listening_port("0.01.056.750 I srv  server_on_li: listening on http://127.0.0.1:54714"),
+            Some(54714)
+        );
+        assert_eq!(
+            listening_port("main: server is listening on http://127.0.0.1:8080 - starting the main loop"),
+            Some(8080)
+        );
+        assert_eq!(listening_port("listening on http://127.0.0.1:0"), None);
+        assert_eq!(listening_port("listening on http://0.0.0.0:8080"), None);
+        assert_eq!(listening_port("load_model: loading model 'x.gguf'"), None);
+        assert_eq!(listening_port("loading model 'D:\\listening on http://127.0.0.1:1234'"), None);
     }
 }
