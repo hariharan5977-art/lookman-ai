@@ -1,3 +1,6 @@
+# Rust build output
+/target/
+
 # Dependencies
 node_modules/
 npm-debug.log*

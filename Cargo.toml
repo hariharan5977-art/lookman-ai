@@ -1,0 +1,37 @@
+[package]
+name = "lookman-ai"
+version = "3.0.0"
+edition = "2021"
+description = "Lookman AI - CCTV & physical security conversational AI web server (Rust port of the Express MVC app)"
+license = "ISC"
+publish = false
+
+[[bin]]
+name = "lookman-ai"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "signal"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs"] }
+# Native TLS (SChannel on Windows): no C/asm toolchain or CMake needed to build.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls", "http2"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order keeps JSON keys in insertion order, like JavaScript objects.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+futures-util = "0.3"
+async-stream = "0.3"
+bytes = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dotenvy = "0.15"
+form_urlencoded = "1"
+
+[dev-dependencies]
+http-body-util = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
