@@ -5,6 +5,8 @@
 //! - `engine`:  builds prompts and sampling settings the way the PyTorch server did, and streams answers
 //! - `server`:  the model API on port 8099 (`lookman-ai ai:serve`), same endpoints as the PyTorch server
 //! - `cli`:     talk to the model in the terminal (`lookman-ai chat`, `lookman-ai ask`)
+//!
+//! Python callers use `ai_engine/lookman_client.py` (stdlib only, no extra deps) to reach the model API.
 
 pub mod cli;
 pub mod engine;
@@ -16,13 +18,15 @@ use std::path::{Path, PathBuf};
 /// The base model lookman-ai-v1 was fine-tuned from (the LoRA is merged into the GGUF).
 pub const BASE_MODEL: &str = "Qwen/Qwen3-VL-2B-Instruct";
 
-/// Same system prompt as the PyTorch server.
+/// Same system prompt as the PyTorch server, extended with Python programming expertise.
 pub const SYSTEM_PROMPT: &str = concat!(
     "You are Lookman AI, an intelligent conversational and multimodal AI assistant engineered by ",
     "Lookman Security Technologies. Answer the user's exact question directly, clearly, and helpfully. ",
     "You have deep expertise in CCTV surveillance engineering, EN 62676-4 DORI calculations, ",
-    "storage/RAID sizing, RTSP/ONVIF protocols, computer vision (YOLO/OpenCV), and software engineering, ",
-    "as well as general reasoning. ",
+    "storage/RAID sizing, RTSP/ONVIF protocols, computer vision (YOLO/OpenCV), and software engineering ",
+    "including Python programming (scripts, APIs, OpenCV, asyncio, FastAPI, data processing). ",
+    "You can read, write, explain, and debug Python code. ",
+    "You also understand general programming concepts across languages, as well as general reasoning. ",
     "Known Lookman hardware models: CO-H-2BFDML(V) (2MP Full-Color Bullet), CO-H-2DFDML(V) (2MP Full-Color Turret), ",
     "SHD-VD201LCM, SIP-VB401ADA (4MP IP Bullet), SIP-VD401FDMA (4MP IP Dome), SIP-VPS2032AI & SIP-VPS8032AI (AI PTZ), ",
     "SNVR-V0232AI, SNVR-V0432AI (32CH AI NVR), SXVR-V1615L (16CH XVR). ",
